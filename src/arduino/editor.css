@@ -1,0 +1,13 @@
+/* C++ 上色，顏色照 One Dark（編輯器在兩種主題都是深色）。切到 C++ 才載入 */
+.rb-cpp-comment { color: #7d8799; font-style: italic; }
+.rb-cpp-meta { color: #c678dd; }
+.rb-cpp-string { color: #98c379; }
+.rb-cpp-number, .rb-cpp-atom { color: #d19a66; }
+.rb-cpp-keyword { color: #c678dd; }
+.rb-cpp-type { color: #e5c07b; }
+.rb-cpp-builtin { color: #56b6c2; }
+.rb-cpp-fn { color: #61afef; }
+.rb-cpp-op { color: #56b6c2; }
+/* 錯誤行：左邊一條粗線＋淡底，色弱也看得出位置；滑過顯示訊息 */
+.cm-line.rb-err-line { background: #ff6b6b1f; box-shadow: inset 3px 0 #ff7070; }
+.cm-line.rb-warn-line { background: #e2b23c17; box-shadow: inset 3px 0 #e2b23c; }

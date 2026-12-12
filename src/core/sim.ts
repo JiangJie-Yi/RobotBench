@@ -577,6 +577,23 @@ export class Sim {
     return s.last;
   }
 
+  /**
+   * 某支腳現在的電位與累計邊緣數，不花時間；給 Arduino 的 attachInterrupt 在下一次硬體呼叫時補送中斷（src/arduino/runtime.ts）。
+   * 編碼器的腳：count 是四倍頻計數（A、B 相由它換算）；轉速脈衝的腳：edges 是一上一下各算一次；其他腳 edges 為 NaN。
+   */
+  peek(pin: number, pullUp: boolean): { level: number; edges: number; count?: number; phase?: 'a' | 'b' } {
+    for (const [id, w] of Object.entries(this.planned.circuit.encoders)) {
+      if (w.a !== pin && w.b !== pin) continue;
+      const count = Math.floor((this.jointAngle(id) / (2 * Math.PI)) * this.R.get(id)!.s.cpr), p = ((count % 4) + 4) % 4, phase = w.a === pin ? 'a' : 'b';
+      return { level: phase === 'a' ? +(p === 1 || p === 2) : +(p >= 2), edges: count, count, phase };
+    }
+    const sw = this.switches.filter((x) => x.pin === pin);
+    if (sw.length) return { level: sw.some((x) => this.data.sensordata[x.adr] > x.force) ? 0 : pullUp ? 1 : 0, edges: NaN };
+    const e = this.engines.find((x) => x.io.RPM === pin);
+    if (e) return { level: 0, edges: 2 * Math.floor((e.turns / (2 * Math.PI)) * e.j.r.s.ppr) };
+    return { level: this.pins.get(pin) ?? (pullUp ? 1 : 0), edges: NaN };
+  }
+
   // ── 給 machine 模組用的硬體介面（每次呼叫都會花時間）
   private cost(us = 0) { this.advance((this.brain?.callTime ?? 40) + us); }
   private imuAt(sda: number, scl: number) { return this.imus.find((i) => i.sda === sda && i.scl === scl); }

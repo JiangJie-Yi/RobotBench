@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { basicSetup, EditorView } from 'codemirror';
-import { python } from '@codemirror/lang-python';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { designChecks, type Clash, type Finding } from '../core/checks.ts';
 import { analyze, fullLabel } from '../core/circuit.ts';
@@ -31,6 +30,9 @@ import { newWorker } from './newWorker.ts';
 import { Links, Overview } from './Overview.tsx';
 import { deleteChunk, freshId, listChunks, saveChunk, saveDoc, setCurrent, type SavedChunk } from './store.ts';
 import { useDoc } from './useDoc.ts';
+import { useCpp } from '../arduino/useCpp.ts';
+// 程式區的標題列（語言切換）只在「程式與測試」模式出現，進到那個模式才載入
+const CodeBar = lazy(() => import('./LangSwitch.tsx').then((m) => ({ default: m.CodeBar })));
 import { Viewport, type Item, type Mode, type Tool, type ViewEvents } from './Viewport.ts';
 import { WireSide } from './WireSide.tsx';
 
@@ -43,7 +45,7 @@ type Theme = 'auto' | 'light' | 'dark';
 const THEME_NEXT: Record<Theme, Theme> = { auto: 'light', light: 'dark', dark: 'auto' }, THEME_WORD: Record<Theme, string> = { auto: '跟著系統', light: '淺色', dark: '深色' };
 const PROGRAM_HINT_MARK = '附有控制程式', PROGRAM_HINT = (n: number) => `這台${PROGRAM_HINT_MARK}（${n} 行），在上方「程式與測試」分頁。`;
 export function Workbench({ first }: { first: { id: string; doc: Doc; note: string | null } }) {
-  const { doc, change, undo, redo, program, open: openDoc, canUndo, canRedo } = useDoc(first.doc);
+  const { doc, change, undo, redo, program, code, open: openDoc, canUndo, canRedo } = useDoc(first.doc);
   const [id, setId] = useState(first.id), [mode, setMode] = useState<Mode>('design'), [tool, setTool] = useState<Tool>('move'), [sel, setSel] = useState<string[]>([]);
   const [left, setLeft] = useState<'library' | 'tree'>('library'), [side, setSide] = useState<'main' | 'batch' | 'bom' | 'vars'>('main'), [hidden, setHidden] = useState<Set<string>>(new Set()), [isolated, setIsolated] = useState<string[] | null>(null), [plan2d, setPlan2d] = useState(false);
   const [placing, setPlacing] = useState<Item | null>(null), [snap, setSnap] = useState({ mm: 5, deg: 15 }), [mating, setMating] = useState({ how: 'flush' as 'flush' | 'align', gap: 0, mount: true, first: false }), [showWires, setShowWires] = useState(true), [magnet, setMagnet] = useState({ on: true, mount: true });
@@ -92,6 +94,8 @@ export function Workbench({ first }: { first: { id: string; doc: Doc; note: stri
 
   // ── 動作
   const print = useCallback((text: string, bad = false) => setLog((l) => [...l.slice(-199), { text, bad }]), []);
+  // Arduino C++：語言切換、編輯器語法、執行前編譯（src/arduino/useCpp.ts）
+  const cpp = useCpp(editor, doc, code, print), langRef = useRef(cpp.lang); langRef.current = cpp.lang;
   const stop = useCallback(() => { runner.current?.terminate(); runner.current = null; setStatus('idle'); }, []);
   const select = (x: string | null, add = false) => setSel((s) => (x === null ? (add ? s : []) : add ? (s.includes(x) ? s.filter((y) => y !== x) : [...s, x]) : [x]));
   // ── 料件工坊
@@ -165,13 +169,13 @@ export function Workbench({ first }: { first: { id: string; doc: Doc; note: stri
     const v = new Viewport(host.current!, { select: (...a) => e().select(...a), place: (...a) => e().place(...a), cancel: () => e().cancel(), moved: (...a) => e().moved(...a), mate: (...a) => e().mate(...a), mateFirst: (...a) => e().mateFirst(...a), group: (...a) => e().group(...a), drop: (...a) => e().drop(...a), selectMany: (...a) => e().selectMany(...a), pose: (...a) => e().pose(...a), pin: (...a) => e().pin(...a), pickWire: (...a) => e().pickWire(...a), hover: (...a) => e().hover(...a) });
     view.current = v;
     // 用目前這台的程式建立；熱更新或重新掛載時 effect 會重跑，不能用第一次載入的那台
-    const c = new EditorView({ doc: programRef.current, parent: codeHost.current!, extensions: [basicSetup, python(), oneDark, EditorView.contentAttributes.of({ 'aria-label': 'MicroPython 程式' }), EditorView.updateListener.of((u) => { if (u.docChanged) program(u.state.doc.toString()); })] });
+    const c = new EditorView({ doc: programRef.current, parent: codeHost.current!, extensions: [basicSetup, cpp.extensions(langRef.current), oneDark, EditorView.updateListener.of((u) => { if (u.docChanged) program(u.state.doc.toString()); })] });
     editor.current = c;
     listChunks().then(setChunks, () => {});
     // 料件工坊存在這台電腦的自訂零件：登錄成型號，零件庫「我的」看得到
     loadForgeParts().then(({ parts, broken }) => { installParts(parts, TYPES, BUILT_IN); forgeRef.current = parts; setForgeParts(parts); if (broken.length) setToast(`有 ${broken.length} 個自訂零件格式不對，沒有載入：${broken.slice(0, 3).join('、')}`); }, () => {});
     return () => { v.dispose(); c.destroy(); runner.current?.terminate(); };
-  }, [first, program]);
+  }, [first, program, cpp.extensions]);
   useEffect(() => { view.current!.set({ doc: design, R, P, compiled, routes, mode, tool, selected, clash, showWires: showWires || mode === 'wire', wire, snap, magnet }); view.current!.fitOnce(id); }, [design, R, P, compiled, routes, mode, tool, selected, clash, showWires, wire, snap, magnet, id]);
   useEffect(() => { stop(); view.current!.resetLive(); }, [design, stop]);
   useEffect(() => { const b = logBox.current!; b.scrollTop = b.scrollHeight; }, [log]);
@@ -199,10 +203,14 @@ export function Workbench({ first }: { first: { id: string; doc: Doc; note: stri
   }, [design]);
 
   // ── 執行
-  const run = () => {
+  const run = async () => {
     stop(); setLog([]); setFrame(null); setStats([]); setHeat([]); history.current = { t: [], v: [] }; view.current!.resetLive();
     if (!crossOriginIsolated) { print('瀏覽器未啟用跨來源隔離，無法即時執行。請確認伺服器標頭設定。', true); return; }
     if (!analysis.ready) print('控制板沒有通電，只模擬物理動作。');
+    // C++ 先編譯；編譯不過或取消就不跑（原因已印在輸出區）
+    const wasm = cpp.lang === 'cpp' && analysis.ready ? await cpp.prepare() : null;
+    if (cpp.lang === 'cpp' && analysis.ready && !wasm) return;
+    if (runner.current) return; // 編譯時已經有別的執行開始了
     const shared = new SharedArrayBuffer(16), w = newWorker();
     control.current = new Int32Array(shared); runner.current = w;
     setStatus('loading'); deadline.current = performance.now() + 30000;
@@ -223,11 +231,11 @@ export function Workbench({ first }: { first: { id: string; doc: Doc; note: stri
       else if (m.type === 'crash') { print(m.message, true); stop(); }
     };
     w.onerror = (e) => { print(e.message || '模擬器載入失敗', true); stop(); };
-    w.postMessage({ type: 'live', doc, control: shared } satisfies ToWorker);
+    w.postMessage({ type: 'live', doc, control: shared, ...(wasm ? { wasm } : {}) } satisfies ToWorker, wasm ? [wasm.buffer] : []);
   };
   useEffect(() => {
     if (status === 'idle') return;
-    const t = setInterval(() => { if (performance.now() < deadline.current) return; print('程式太久沒有讓時間前進，已停止。請在迴圈裡加上 time.sleep_ms()。', true); stop(); }, 500);
+    const t = setInterval(() => { if (performance.now() < deadline.current) return; print(`程式太久沒有讓時間前進，已停止。請在迴圈裡加上 ${langRef.current === 'cpp' ? 'delay()' : 'time.sleep_ms()'}。`, true); stop(); }, 500);
     return () => clearInterval(t);
   }, [status, print, stop]);
   const shove = () => {
@@ -267,7 +275,7 @@ export function Workbench({ first }: { first: { id: string; doc: Doc; note: stri
         <input className="docname" aria-label="機器人名稱" value={doc.name} onChange={(e) => change((d) => ({ ...d, name: e.target.value }), 'name')} />
         <button className="with-ico" disabled={!canUndo} onClick={undo} title="復原（Ctrl+Z）"><Icon name="undo" decorative />復原</button><button className="with-ico" disabled={!canRedo} onClick={redo} title="重做（Ctrl+Y）"><Icon name="redo" decorative />重做</button>
         <div className="modes" role="group" aria-label="模式">{(Object.keys(MODES) as Mode[]).map((m) => <button key={m} className="with-ico" aria-pressed={mode === m} onClick={() => go(m)}><Icon name={MODE_ICON[m]} decorative />{MODES[m]}</button>)}</div>
-        <div className="actions">{mode === 'test' && <button className="primary" disabled={!!blocked && status === 'idle'} onClick={status === 'idle' ? run : stop}>{status === 'idle' ? '執行' : '停止'}</button>}
+        <div className="actions">{mode === 'test' && <button className="primary" disabled={(!!blocked && status === 'idle') || cpp.busy} onClick={status === 'idle' ? () => void run() : stop}>{status === 'idle' ? '執行' : '停止'}</button>}
           <button className="ico-btn" onClick={() => setTheme(THEME_NEXT[theme])} title={`主題：${THEME_WORD[theme]}（按一下換成${THEME_WORD[THEME_NEXT[theme]]}）`} aria-label={`主題：${THEME_WORD[theme]}`}><Icon name={THEME_ICON[theme]} decorative /></button></div>
       </header>
 
@@ -276,6 +284,7 @@ export function Workbench({ first }: { first: { id: string; doc: Doc; note: stri
         <div className="panel">{left === 'library' ? <Library placing={placing} start={start} forge={forgeParts} openForge={() => setForgeOpen(true)} chunks={chunks} removeChunk={(x) => void deleteChunk(x).then(() => setChunks((c) => c.filter((y) => y.id !== x)))} /> : <Tree doc={doc} R={R} selected={selected} select={selectMany} hidden={hidden} setHidden={setHidden} isolated={isolated} isolate={setIsolated} change={change} />}</div>
       </section>
       <section className="code" aria-label="程式" hidden={mode !== 'test'}>
+        {mode === 'test' && <Suspense fallback={null}><CodeBar lang={cpp.lang} set={(l) => void cpp.setLang(l)} state={cpp.state} cancel={cpp.cancel} busy={cpp.busy || status !== 'idle'} /></Suspense>}
         <div className="editor" ref={codeHost} />
         <div className="log" role="log" ref={logBox}>{log.length === 0 && <div className="dim">程式輸出會顯示在這裡</div>}{log.map((l, i) => <div key={i} className={l.bad ? 'bad' : undefined}>{l.text}</div>)}</div>
       </section>

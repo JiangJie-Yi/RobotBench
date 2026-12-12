@@ -298,3 +298,93 @@
 - RC50 的面積、油容量（型錄 PDF）
 - SOYO 47 mm 規格書的電阻公差
 - SOYO 38 mm 拉出曲線的逐點數值
+
+## 第四輪：Arduino C++（模擬 API）交接驗收（2026-12-12）
+
+交接說明：notes/handoff/arduino.md。負責的是「RobotBench Arduino C++ 程式支援」session（local_64b36519）。
+
+基線：
+- tsc 乾淨
+- 38 個測試檔、1014 個測試全過
+- build 通過
+
+測試檔：`test/review/arduino.review.test.ts`（目前 8 個失敗）。
+
+核對正確的項目：
+- 時間：`millis`、`micros` 是 32 位元，溢位和實機一樣
+- Print 輸出格式：`println` 換行是 `\r\n`；超過範圍印 ovf，另有 nan、inf；負數用 HEX 印成補數
+- Servo：544～2400 µs；小於 500 當角度
+- ESP32Encoder：倍頻 4、2、1
+- Wire：位址沒回應時回傳 2；重新起始後接讀取，合成一次呼叫
+- `analogWrite(255)` 是全開
+- `ledcAttach` 的位元數上限檢查
+- `.ino` 前處理（自動補函式宣告，行為和 Arduino IDE 相同）
+- 編譯器下載的取消與快取完成記號
+
+### R-019【2 壞掉的功能】`ledcChangeFrequency` 和 2.x 寫法的 `ledcWriteTone` 沒有把新頻率送到腳上
+- 重現：
+  - `ledcAttach(27,1000,8); ledcWrite(27,128); ledcChangeFrequency(27,2000,8);` → 腳上仍是 1000 Hz。
+  - `ledcSetup(0,1000,8); ledcAttachPin(27,0); ledcWriteTone(0,440);` → 腳上完全沒有輸出。
+- 證據：
+  - core.cpp 的 `ledcChangeFrequency` 只改了結構裡的頻率，沒有呼叫 `ledcOut`。
+  - `ledcWriteTone` 寫了 `if (!oldApi) ledcOut`，所以 2.x 寫法不會輸出。
+  - 實機的 `ledcChangeFrequency` 會立刻呼叫 `ledc_timer_config`（arduino-esp32 esp32-hal-ledc.c）。
+- 影響：用改頻率控制步進馬達速度的程式（STEP 腳的速率就是 PWM 頻率），在模擬裡速度不會變。
+- 建議：兩個函式都在最後對所有接到該通道的腳重送一次輸出（沿用 `ledcWrite` 裡 oldApi 的迴圈）。
+- 測試：R-019 兩條
+- 狀態：已修，複驗通過（core.cpp 新增 ledcRefresh，ledcWrite、ledcWriteTone、ledcChangeFrequency 都會重送到腳上）。
+
+### R-020【4 小問題】ESP32 的 PWM 責任比算成 duty ÷ (2^位元 − 1)，實機是 duty ÷ 2^位元
+- 重現：`analogWrite(27,128)` 得到 50.20%，實機是 50.00%；`ledcWrite(27,255)`（8 位元）得到 100%，實機是 255/256。
+- 證據：
+  - Arduino.h 的 `analogWrite` 和 core.cpp 的 `ledcOut` 都用 `top = 2^n − 1`。
+  - arduino-esp32 的 esp32-hal-ledc.c 寫 `max_duty = 1 << resolution`，只有 duty 大於 max_duty 才夾住。
+  - `analogWrite` 會把最大值（255）對到 max_duty，所以 `analogWrite(255)` 是全開。
+- 建議：
+  - ledc：duty ÷ 2^n，最多夾到 1。
+  - analogWrite：v 等於 2^n − 1 時全開，否則 v ÷ 2^n。
+- 測試：R-020 兩條失敗；`analogWrite(255)` 全開那條目前通過，修改時不要弄壞。
+- 狀態：已修，複驗通過（ledcOut 改成 ÷2^n；analogWrite 的最大值對到全開）。
+
+### R-021【3 看不懂】`Serial1`、`Serial2` 的單一位元組 write 會被緩衝，要等到下一次讀取或 loop 結束才送出
+- 重現：`Serial2.write(0xFF); delay(50); Serial2.write(0xFE);` → 第一個位元組在 50 ms 才送出，和第二個合成一次 `uart_write`（實測 `uart_write[17,1000000,"fffe"]@50060`）。
+- 證據：core.cpp 的 `HardwareSerial::write(uint8_t)` 只放進 `_out`；`delay` 不會觸發送出。實機呼叫當下就進 FIFO 開始傳送。
+- 建議：任何花時間的硬體呼叫（`sleep_us`、`pin_*`、`pwm_*`、`i2c_*`）之前先送出待傳的資料；或者在 `delay`、`delayMicroseconds` 開頭呼叫 `__rb_tx_flush_all()`。
+- 測試：R-021 一條
+- 狀態：已修，複驗通過（runtime.ts:202 在硬體呼叫前呼叫 __rb_tx_flush）。
+
+### R-022【1 錯的物理或數據】板子自稱「Arduino core 3.x」，`Serial1`、`Serial2` 預設腳位卻是 2.x 的 9/10、16/17
+- 重現：`Serial2.begin(115200)` 不指定腳位 → 模擬送到 GPIO17。依 3.x 的原始碼，實機會送到 GPIO25。
+- 證據：
+  - boards.ts：`rx1: 9, tx1: 10, rx2: 16, tx2: 17`。
+  - arduino-esp32 master 的 cores/esp32/HardwareSerial.h（CONFIG_IDF_TARGET_ESP32）：RX1 26、TX1 27、RX2 4、TX2 25。
+  - GPIO 9、10 接快閃記憶體，boards.ts 自己的 `pins` 也把它們列為不能用。
+  - arm.ino 有明寫 16、17，所以範例不受影響。
+- 建議：
+  - 改成 26/27、4/25，並在旁邊註明出處。
+  - 要確認 3.0.0 正式版的 tag 是否已經是這組值。
+  - 如果要保留 2.x 的 16/17，板子名稱和 limits 要寫清楚，並提醒使用者明寫腳位。
+- 測試：R-022 兩條
+- 狀態：已修，複驗通過（26/27、4/25）。已核對 3.0.0 tag 的 HardwareSerial.h 也是 RX1 26、TX1 27、RX2 4、TX2 25；2.0.17 是 9/10、16/17。
+
+### R-023【4 小問題】升級 @yowasp/clang 後，舊版本約 104 MB 的快取不會清掉
+- 證據：快取名稱是 `robotbench-clang-<版本>`，但 src 裡沒有任何 `caches.delete` 或 `caches.keys`。
+- 建議：下載完成後刪掉名稱以 `robotbench-clang-` 開頭、但不是目前版本的快取。
+- 測試：R-023 一條（靜態檢查）
+- 狀態：已修，複驗通過（compiler.worker.ts:60 會刪除舊版本的快取）。
+
+其他觀察（不算缺陷，沒寫測試）：
+- `Stream::parseInt`、`parseFloat` 會用 `readString` 一次讀完所有資料，不會停在第一個非數字字元。`readString` 也不等 setTimeout。例如輸入 "12,34" 時，34 會被丟掉。目前 `Serial` 收不到輸入，這只影響 `Serial1`、`Serial2`，建議在交接文件寫明。
+- `map()` 在 in_max 等於 in_min 時，ESP32 回傳 −1，這裡回傳 out_min。
+- 離線時的錯誤說明，我也沒在瀏覽器裡實測。
+
+追加複驗（Arduino 後續修改，2026-12-12）：
+- 改過的 parseInt、parseFloat、readString、readStringUntil 都和 Arduino Stream.cpp 的邏輯一致：先跳過非數字字元，'-' 只在開頭有效，數字讀到非數字就停，每個字元最多等 setTimeout() 毫秒。
+- map() 在輸入範圍為 0 時回傳 −1。
+- test/arduino.test.ts 加上 test/review 共 88 條，全部通過。
+- 第二次追加複驗（主 session 要求）：
+  - runtime.ts 的 deliver()：`if (ev.enc) { … } else this.snap.set(irq.pin, …)` 已加上大括號，else 正確接在 `if (ev.enc)` 上。
+  - 編碼器分支沒有變動；轉速、開關分支在 ISR 裡會拿到觸發邊緣當下的電位。
+  - tsc 乾淨，vitest 1027/1027 通過，build 通過（index 1,939.60 kB）。
+  - 離線提示是用「fetch 一律失敗」模擬，沒有真的斷網測，可以接受。
+  - 結論：Arduino 這批可以 push。

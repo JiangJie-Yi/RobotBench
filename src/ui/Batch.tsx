@@ -14,14 +14,21 @@ const ROWS: [string, (r: TrialResult) => number | null, number, string][] = [['�
 
 export function Batch({ doc, change, ready }: { doc: Doc; change: Change; ready: boolean }) {
   const [count, setCount] = useState(100), [results, setResults] = useState<TrialResult[]>([]), [ran, setRan] = useState<{ doc: Doc; total: number } | null>(null), [running, setRunning] = useState(false), [problem, setProblem] = useState('');
-  const pool = useRef<Worker[]>([]), watchdog = useRef(0), t = doc.trial;
+  const pool = useRef<Worker[]>([]), watchdog = useRef(0), gen = useRef(0), t = doc.trial;
   const set = (x: Partial<Trial>) => change((d) => ({ ...d, trial: { ...d.trial, ...x } }), 'trial');
-  const stop = useCallback(() => { pool.current.forEach((w) => w.terminate()); pool.current = []; clearTimeout(watchdog.current); setRunning(false); }, []);
+  const stop = useCallback(() => { gen.current++; pool.current.forEach((w) => w.terminate()); pool.current = []; clearTimeout(watchdog.current); setRunning(false); }, []);
   useEffect(() => stop, [stop]);
-  const start = () => {
+  const start = async () => {
     stop(); setResults([]); setProblem(''); setRan({ doc, total: count }); setRunning(true);
+    // Arduino C++：先編譯（按過「執行」就已經編好，不會重編）
+    let wasm: Uint8Array | undefined;
+    const me = gen.current;
+    if (doc.lang === 'cpp') {
+      try { const r = await (await import('../arduino/compile.ts')).compileSketch(doc.program, 'esp32'); if (!r.wasm) { setProblem('C++ 程式編譯不過。先在「執行」看錯誤訊息並修正。'); setRunning(false); return; } wasm = r.wasm; } catch (e) { setProblem(e instanceof Error ? e.message : String(e)); setRunning(false); return; }
+      if (gen.current !== me) return; // 編譯時按了停止
+    }
     const size = Math.max(1, Math.min(6, navigator.hardwareConcurrency - 2, count)), fail = (m: string) => { setProblem(m); stop(); };
-    const feed = () => { clearTimeout(watchdog.current); watchdog.current = window.setTimeout(() => fail('模擬超過 60 秒沒有進展，已停止。請檢查迴圈裡是否有 time.sleep_ms()。'), 60000); };
+    const feed = () => { clearTimeout(watchdog.current); watchdog.current = window.setTimeout(() => fail('模擬超過 60 秒沒有進展，已停止。請檢查迴圈裡是否有 time.sleep_ms()（C++ 是 delay()）。'), 60000); };
     feed();
     let alive = size;
     for (let i = 0; i < size; i++) {
@@ -29,7 +36,7 @@ export function Batch({ doc, change, ready }: { doc: Doc; change: Change; ready:
       pool.current.push(w);
       w.onmessage = (e: MessageEvent<FromWorker>) => { const m = e.data; if (m.type === 'trial') { feed(); setResults((r) => [...r, m.result]); } else if (m.type === 'end') { if (--alive === 0) stop(); } else if (m.type === 'crash') fail(m.message); };
       w.onerror = (e) => fail(e.message || '模擬器載入失敗');
-      w.postMessage({ type: 'batch', doc, seeds: Array.from({ length: count }, (_, k) => k + 1).filter((s) => s % size === i) } satisfies ToWorker);
+      w.postMessage({ type: 'batch', doc, seeds: Array.from({ length: count }, (_, k) => k + 1).filter((s) => s % size === i), ...(wasm ? { wasm: wasm.slice() } : {}) } satisfies ToWorker);
     }
   };
   const ok = results.filter((r) => r.ok), bad = results.filter((r) => !r.ok), [lo, hi] = results.length ? wilson(ok.length, results.length) : [0, 0];
@@ -47,7 +54,7 @@ export function Batch({ doc, change, ready }: { doc: Doc; change: Change; ready:
         <small>方向 0° 是往前、90° 往左。上限填 0 代表不檢查。</small>
         <label className="check"><input type="checkbox" checked={t.needPass} onChange={(e) => set({ needPass: e.target.checked })} />程式要印出 PASS 才算過關</label>
       </details>
-      <div className="form"><label>台數<select value={count} onChange={(e) => setCount(+e.target.value)} disabled={running}>{[20, 100, 300, 1000].map((n) => <option key={n}>{n}</option>)}</select></label><button className="primary" disabled={!ready && !running} onClick={running ? stop : start}>{running ? '停止' : '開始模擬'}</button></div>
+      <div className="form"><label>台數<select value={count} onChange={(e) => setCount(+e.target.value)} disabled={running}>{[20, 100, 300, 1000].map((n) => <option key={n}>{n}</option>)}</select></label><button className="primary" disabled={!ready && !running} onClick={running ? stop : () => void start()}>{running ? '停止' : '開始模擬'}</button></div>
       {!ready && <p className="dim">接線通過、ESP32 有電之後才能跑。</p>}
       {running && <progress max={ran!.total} value={results.length} />}
       {problem && <pre className="bad">{problem}</pre>}

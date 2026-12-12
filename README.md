@@ -12,7 +12,7 @@
   - 設計檢查：重疊、離地、重心、關節負載、供電上限；
   - 結構強度：應力、扭轉、挫屈、下垂。
 - **接線**：在 3D 或接線圖上接。電路檢查會看電壓、極性、短路、訊號方向。可以自動補線、依接線產生腳位設定程式，也能算線徑與壓降。
-- **程式與測試**：ESP32 跑 MicroPython（WASM），在 MuJoCo 物理裡執行。可以推它、看即時數值、跑升溫，也可以在測試場地裡跑（斜坡、台階、牆）。
+- **程式與測試**：ESP32 跑 MicroPython（WASM）或 Arduino C++（模擬 API，見下面「Arduino C++」），在 MuJoCo 物理裡執行。可以推它、看即時數值、跑升溫，也可以在測試場地裡跑（斜坡、台階、牆）。
 - **公差模擬**：一次跑很多台，每台的零件數值在公差內隨機，算過關率與信賴區間。
 - **零件與成本**：列出每個零件的報價、重量、還沒實測的數值。
 - **料件工坊**：
@@ -64,6 +64,17 @@
 
 沒有對應零件時：用「自由外形板」畫輪廓、匯入 STL，或用「自訂」的伺服、電池、降壓模組、變速箱、輪子填自己的規格。每個零件的規格都能改，改的時候要填可信度與來源。
 
+## Arduino C++（模擬 API）
+
+程式區上方的小切換可以把語言從 MicroPython 換成 C++，用 Arduino 的寫法（ESP32 Arduino core 3.x）：`setup`／`loop`、`pinMode`、`digitalWrite`／`digitalRead`、`analogWrite`（ESP32 預設 1000 Hz、8 位元）、`analogRead`、`millis`／`micros`／`delay`／`delayMicroseconds`、`Serial`（印到輸出區）、`Serial1`／`Serial2`（UART）、`Wire`（I2C，接到 IMU）、`attachInterrupt`、`Servo`（`#include <Servo.h>` 或 `<ESP32Servo.h>`）、`ledcAttach`／`ledcWrite`、編碼器計數（`ESP32Encoder`）、`pulseIn`。平衡車與手臂的範例第一次切到 C++ 時會換成對應的 Arduino 版。
+
+- **這是「模擬 API」，不是跑真的晶片指令。** 程式在瀏覽器裡用 clang 編成 WebAssembly，Arduino 的函式由模擬器提供，和 MicroPython 的 `machine` 模組用同一套硬體呼叫：同一顆零件、同一支腳，物理結果一樣（`test/arduino.test.ts`）。
+- **`setup` 和 `loop` 的執行時間不代表實機速度。** 時間只在呼叫硬體函式時前進，每次呼叫算控制板的 `callTime`（ESP32 40 µs，假設，要實機量；這是 MicroPython 的量級，實機 C++ 快很多，所以時序偏保守）；兩次呼叫之間的運算不花時間。
+- **中斷**：`attachInterrupt` 的函式要等到下一次硬體呼叫才執行（每個邊緣都會補送）。`ONLOW`／`ONHIGH` 每次硬體呼叫最多觸發一次（實機會一直觸發）。引擎轉速腳只有在 ISR 裡讀得到電位，其他時候讀到 0，量轉速請數脈衝。
+- **`analogRead`**：模擬器還沒有類比電壓，只回傳 0 或 4095（腳位的數位電位 × 滿刻度），第一次呼叫時輸出區會提示。
+- **第一次執行 C++ 要下載編譯器約 104 MB**（`@yowasp/clang`，ISC；LLVM 是 Apache-2.0 加 LLVM 例外），有進度、可以取消，之後存在瀏覽器的 Cache Storage。平常不載入，首頁只多約 5 kB（語言切換的接線）；離線時 MicroPython 照常可用。部署時 `dist/assets` 會多出這幾個大檔，**主機要能放約 104 MB 的靜態檔**（`dist/` 與 `node_modules/` 不進 git，專案庫不會變大）。
+- 編譯錯誤印在輸出區，並在編輯器標出那一行。只有 ESP32；Uno、Pico 只留了設定欄位。細節與其他限制在 `notes/handoff/arduino.md`。
+
 ## 資料規則
 
 這個工具是照真實世界的數據規劃、要能投入產線的，所以數值的規則比功能優先：
@@ -100,7 +111,7 @@
 - 步進驅動器只認 PWM 送的脈衝：用 GPIO 自己翻轉的脈衝，在模擬步長（0.5 ms）內會漏算。斬波用平均電壓近似。
 - 電調只模擬 PWM 油門，不模擬 DShot。
 - VNH5019 以外的直流馬達驅動板（DRV8871、TB6612 等）、其他型號的慣性感測器與距離感測器：控制方式或行為不同，硬套會錯，所以還沒有加。
-- 一台機器人只能有一塊控制器（ESP32＋MicroPython）。多控制器、Arduino、Pico 的評估在 `notes/handoff/controllers.md`，還沒有做。
+- 一台機器人只能有一塊控制器（ESP32，程式用 MicroPython 或 Arduino C++）。多控制器、Uno、Pico 的評估在 `notes/handoff/controllers.md`，還沒有做。
 - 溫度只有每個零件自己的節點：零件之間不互相加熱，也沒有外殼、風扇、散熱片；降壓板、ESP32 不算升溫。
 - 共用同一個關節的兩段不會互相碰撞，要靠關節範圍限制。STL 的碰撞外形是凸包，凹洞會被填平。
 - 跨過關節的線是示意曲線，不會被夾到或扯斷。
@@ -137,7 +148,8 @@
 | `src/core/thermal.ts` | 升溫：馬達與伺服兩段熱阻（繞組、外殼），驅動板與電池各一段 |
 | `src/core/run.ts`、`feetech.ts` | MicroPython 執行與 `machine` 模組、Feetech 匯流排伺服協定 |
 | `src/core/edit.ts`、`migrate.ts` | 編輯動作、舊存檔轉換 |
-| `src/examples/`、`src/programs/` | 範例與它們的 MicroPython 程式 |
+| `src/examples/`、`src/programs/` | 範例與它們的 MicroPython 程式（平衡車、手臂另有 Arduino 版 `.ino`） |
+| `src/arduino/` | Arduino C++：瀏覽器裡的 clang 編譯 Worker、Arduino 核心（`core/`）、在模擬器裡執行 WASM（`runtime.ts`） |
 | `src/ui/`、`src/worker.ts` | 介面；物理在背景執行緒跑 |
 
 座標：x 往前、y 往左、z 往上。資料用 SI 單位，介面顯示 mm 與度。零件的 z 軸是輸出軸方向。

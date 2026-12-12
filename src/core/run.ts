@@ -40,8 +40,11 @@ export interface TrialResult {
   log: string[];
 }
 
-/** 全速跑一台。sampled 為 false 時用標稱值 */
-export async function runTrial(mj: MainModule, load: LoadMicroPython, p: Plan, seed: number, sampled = true, url?: string): Promise<TrialResult> {
+/** 換掉 MicroPython 的執行方式（例如 Arduino C++ 的 runSketch）；介面同 runProgram */
+export type Runner = (sim: Sim, print: (s: string) => void) => Promise<string | null>;
+
+/** 全速跑一台。sampled 為 false 時用標稱值；有 runner 時用它跑程式，不用 MicroPython */
+export async function runTrial(mj: MainModule, load: LoadMicroPython, p: Plan, seed: number, sampled = true, url?: string, runner?: Runner): Promise<TrialResult> {
   const sim = new Sim(mj, p, seed, sampled), t = p.doc.trial, log: string[] = [];
   let pushed = false, failedAt: number | null = null, error: string | null = null, passed = false;
   sim.onStep = () => {
@@ -51,7 +54,10 @@ export async function runTrial(mj: MainModule, load: LoadMicroPython, p: Plan, s
     if (now >= t.seconds) throw new SimStop();
   };
   try {
-    if (p.ready) error = await runProgram(load, sim, p.doc.program, (s) => { if (s.trim() === 'PASS') passed = true; log.push(s); if (log.length > 20) log.shift(); }, url);
+    if (p.ready) {
+      const print = (s: string) => { if (s.trim() === 'PASS') passed = true; log.push(s); if (log.length > 20) log.shift(); };
+      error = await (runner ? runner(sim, print) : runProgram(load, sim, p.doc.program, print, url));
+    }
     // 程式自己結束時，物理仍要跑完，機器人才有機會倒下
     if (!error && !sim.failed && sim.timeUs / 1e6 < t.seconds) try { sim.advance(t.seconds * 1e6); } catch (e) { if (!(e instanceof SimStop)) error = e instanceof Error ? e.message : String(e); }
     const hs = sim.heatStats(), heatMargin = hs.length ? Math.min(...hs.map((h) => h.limit - h.steady)) : null, heat = sim.notes.map((n) => ({ text: n.text, damage: n.damage }));

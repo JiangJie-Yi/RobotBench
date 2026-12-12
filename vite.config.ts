@@ -8,5 +8,6 @@ export default defineConfig({
   server: { headers, port: 5190, strictPort: true },
   preview: { headers },
   worker: { format: 'es' },
-  optimizeDeps: { exclude: ['@mujoco/mujoco', '@micropython/micropython-webassembly-pyscript'] },
+  // @yowasp/clang（C++ 編譯器）用 new URL('./x.wasm', import.meta.url) 找自己的檔案，預先打包會讓路徑壞掉
+  optimizeDeps: { exclude: ['@mujoco/mujoco', '@micropython/micropython-webassembly-pyscript', '@yowasp/clang'] },
 });

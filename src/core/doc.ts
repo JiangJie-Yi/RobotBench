@@ -70,6 +70,10 @@ export interface Doc {
   links: Link[];
   wires: Wire[];
   program: string;
+  /** 程式語言：沒有就是 MicroPython；'cpp' 是 Arduino C++（模擬 API，見 notes/handoff/arduino.md） */
+  lang?: 'py' | 'cpp';
+  /** 切換語言前另一種語言的程式，切回來時還在 */
+  otherProgram?: string;
   /** 各關節的起始角度（rad 或 m） */
   pose: Record<string, number>;
   /** 空氣阻力面積 Cd·A（m²）與重心組裝誤差（m，標準差） */
@@ -286,6 +290,8 @@ export function sanitizeDoc(raw: unknown): Doc {
   return {
     ...base, name: String(r.name ?? base.name), parts, links, wires, program: String(r.program ?? ''), pose: Object.fromEntries(Object.entries(r.pose ?? {}).filter(([k, v]) => ids.has(k) && Number.isFinite(v))),
     env: { cda: num(r.env?.cda, 0), comSigma: num(r.env?.comSigma, base.env.comSigma), ambient: Math.max(-40, Math.min(80, num(r.env?.ambient, 25))) }, trial: cleanTrial(r.trial), meshes: Object.fromEntries(Object.entries(isObj(r.meshes) ? r.meshes : {}).filter(([, m]) => isObj(m) && (m as { tris?: unknown }).tris instanceof Float32Array)) as Meshes,
+    ...(r.lang === 'py' || r.lang === 'cpp' ? { lang: r.lang } : {}),
+    ...(typeof r.otherProgram === 'string' ? { otherProgram: r.otherProgram } : {}),
     allow: (Array.isArray(r.allow) ? r.allow : []).filter((a: unknown) => Array.isArray(a) && a.length === 2 && ids.has(a[0]) && ids.has(a[1])),
     groups: (Array.isArray(r.groups) ? r.groups : []).filter((g: unknown) => !!g && typeof (g as { name?: unknown }).name === 'string' && Array.isArray((g as { ids?: unknown }).ids)).map((g: { name: string; ids: unknown[] }) => ({ name: g.name.slice(0, 80), ids: g.ids.filter((x): x is string => typeof x === 'string' && ids.has(x)) })),
     ...sanitizeVars(r, ids),
