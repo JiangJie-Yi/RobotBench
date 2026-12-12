@@ -1,0 +1,29 @@
+/* 設計判讀（Insight.tsx）。class 一律 ins- 開頭；顏色沿用 style.css 的變數，沒有時用後備值 */
+.ins { margin: 0 0 14px; }
+.ins-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; }
+.ins-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.ins-chip { padding: 2px 9px; font-size: 12.5px; border-radius: 999px; }
+.ins-chip[aria-checked=true] { background: var(--pine); border-color: var(--pine); color: var(--on-pine, #fff); }
+
+.ins-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ins-item { border: 1px solid var(--line); border-left-width: 4px; border-radius: 4px; background: var(--surface); padding: 6px 10px; }
+.ins-item[data-v=bad] { border-left-color: var(--v-bad); }
+.ins-item[data-v=watch] { border-left-color: var(--v-watch); }
+.ins-item[data-v=good] { border-left-color: var(--v-good); }
+.ins-item > details > summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; list-style: none; }
+.ins-item > details > summary::-webkit-details-marker { display: none; }
+.ins-title { font-weight: 600; }
+
+.ins-tag { flex: none; font-size: 11.5px; font-weight: 600; padding: 0 6px; border-radius: 3px; color: #fff; }
+.ins-tag[data-v=bad] { background: var(--v-bad); }
+.ins-tag[data-v=watch] { background: var(--v-watch-tag); }
+.ins-tag[data-v=good] { background: var(--v-good); }
+
+.ins-why { margin: 6px 0 4px; }
+.ins-fix { margin: 0 0 6px; }
+.ins-fix b { font-weight: 600; }
+.ins-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; }
+.ins-acts button { padding: 2px 9px; font-size: 12.5px; }
+.ins-basis summary { cursor: pointer; font-size: 12px; color: var(--dim); }
+.ins-basis small { margin-top: 2px; }
+.ins-note { margin-top: 6px; }

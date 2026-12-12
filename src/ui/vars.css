@@ -1,0 +1,33 @@
+/* 變數表（Vars.tsx）。只用 vt- 開頭的 class */
+.vt { font-size: 13px; }
+.vt-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 6px; }
+.vt-table th { text-align: left; font-weight: 600; color: var(--dim); font-size: 12px; padding: 2px 4px; border-bottom: 1px solid var(--line); }
+.vt-table th:nth-child(1) { width: 22%; }
+.vt-table th:nth-child(2) { width: 28%; }
+.vt-table th:nth-child(3) { width: 16%; }
+.vt-table th:nth-child(5) { width: 28px; }
+.vt-table td { padding: 3px 4px; vertical-align: top; }
+.vt-in { width: 100%; min-width: 0; padding: 3px 5px; font: inherit; }
+.vt-mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.vt-wide { flex: 1 1 auto; }
+.vt-unit { width: 100%; min-width: 0; padding: 3px; }
+.vt-got { display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.vt-x { border: none; background: none; color: var(--dim); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 6px; }
+.vt-x:hover { color: var(--signal); }
+.vt-bad .vt-in { border-color: var(--signal); }
+.vt-err-row td { color: var(--signal); font-size: 12px; padding-top: 0; }
+.vt-bad-text { color: var(--signal); }
+.vt-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.vt-row small { flex: 1 1 200px; }
+.vt-errors { margin: 6px 0; padding-left: 18px; color: var(--signal); font-size: 12px; }
+.vt-errors li { margin-bottom: 2px; }
+.vt-box { border-top: 1px solid var(--line); padding: 8px 0; }
+.vt-box h3 { font-size: 13px; margin: 0 0 6px; }
+.vt-pick { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; min-width: 0; }
+.vt-pick > span { flex: 0 0 36px; color: var(--dim); }
+.vt-pick select { flex: 1 1 auto; min-width: 0; padding: 3px; }
+.vt-pick i { font-style: normal; color: var(--dim); font-size: 12px; min-width: 22px; }
+.vt-list { border-top: 1px solid var(--line); padding: 6px 0; }
+.vt-list > summary { font-weight: 600; cursor: pointer; }
+.vt-list ul { margin: 6px 0 0; padding-left: 18px; }
+.vt-list code { font-size: 12px; overflow-wrap: anywhere; }

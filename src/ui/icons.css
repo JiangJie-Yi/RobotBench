@@ -1,0 +1,39 @@
+/* 圖示：顏色跟著文字（currentColor），只有判讀、來源等級、軸名另外上色。
+   顏色都是變數；淺色是預設，任何元素加 data-theme="dark"（通常是 <html>）就換成深色。
+   不自動跟系統（prefers-color-scheme）：要等整個介面都有深色值，由 Workbench 決定 data-theme。 */
+:root {
+  --tone-good: #2f7d4f; --tone-warn: #876200; --tone-bad: #c22121; --tone-info: #5b6963;
+  --grade-a: #1f6f5c; --grade-b: #234a42; --grade-c: #7a6417; --grade-d: #b84a18; --grade-text: #fff;
+  --axis-x: #d9483b; --axis-y: #2f9e44; --axis-z: #2563eb;
+  --ico-on: #234a42;
+}
+[data-theme=dark] {
+  --tone-good: #5cc48a; --tone-warn: #e2b23c; --tone-bad: #ff7070; --tone-info: #9aa8a1;
+  --grade-a: #1f6f5c; --grade-b: #2b5a50; --grade-c: #7a6417; --grade-d: #b84a18; --grade-text: #fff;
+  --axis-x: #ff6b5e; --axis-y: #5ccf6e; --axis-z: #6b9bff;
+  --ico-on: #6fc2a8;
+}
+
+.ico { display: inline-block; flex: none; vertical-align: -0.22em; overflow: visible; }
+/* 圖示加文字的按鈕或列表項；只有圖示的按鈕用 .ico-btn（一定要有 aria-label 或 title） */
+.with-ico { display: inline-flex; align-items: center; gap: 5px; }
+.ico-btn { display: inline-flex; align-items: center; justify-content: center; padding: 4px 6px; line-height: 0; }
+
+/* 判讀：好／注意／不好／說明。形狀已經不同，顏色只是加強 */
+.tone-good { color: var(--tone-good); }
+.tone-warn { color: var(--tone-warn); }
+.tone-bad { color: var(--tone-bad); }
+.tone-info { color: var(--tone-info); }
+
+/* 來源等級：A 實測、B 原廠、C 推算、D 假設；越不可信越暖色。白字在兩種主題的對比都 ≥ 5:1 */
+.grade-badge { display: inline-flex; align-items: center; gap: 3px; padding: 0 5px 0 4px; border-radius: 3px; font-size: 12px; line-height: 18px; font-weight: 600; color: var(--grade-text); background: var(--grade-b); white-space: nowrap; }
+.grade-badge > span { font-weight: 400; margin-left: 2px; }
+.grade-badge[data-grade=A] { background: var(--grade-a); }
+.grade-badge[data-grade=B] { background: var(--grade-b); }
+.grade-badge[data-grade=C] { background: var(--grade-c); }
+.grade-badge[data-grade=D] { background: var(--grade-d); }
+
+/* 軸名：和 3D 右下方向標同色（前 x 紅、左 y 綠、上 z 藍） */
+.axis-x { color: var(--axis-x); } .axis-y { color: var(--axis-y); } .axis-z { color: var(--axis-z); }
+/* 開關類按鈕按下時（吸附、主題） */
+.ico-btn[aria-pressed=true] .ico { color: var(--ico-on); }

@@ -1,0 +1,59 @@
+/* 結構樹（Tree.tsx）。class 一律用 rt- 開頭 */
+.rt { display: flex; flex-direction: column; min-height: 0; font-size: 13px; }
+.rt-top { position: sticky; top: -12px; z-index: 1; background: var(--paper); padding: 0 0 6px; margin-top: -2px; }
+.rt-search { width: 100%; margin-bottom: 8px; }
+.rt-views { display: flex; margin-bottom: 6px; }
+.rt-views button { flex: 1; padding: 4px 6px; font-size: 13px; border-radius: 0; }
+.rt-views button + button { margin-left: -1px; }
+.rt-views button:first-child { border-radius: 4px 0 0 4px; }
+.rt-views button:last-child { border-radius: 0 4px 4px 0; }
+.rt-views button[aria-checked=true] { background: var(--selected); border-color: var(--pine); font-weight: 600; position: relative; }
+.rt-bar { display: flex; align-items: center; gap: 4px; }
+.rt-bar button { padding: 2px 8px; font-size: 12px; }
+.rt-total { margin-left: auto; color: var(--dim); font-size: 12px; white-space: nowrap; }
+.rt-note { margin: 6px 0 0; padding: 3px 6px; border-radius: 4px; background: var(--subtle); color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rt-iso { background: var(--highlight); color: var(--ink); }
+.rt-link { border: 0; background: none; padding: 0 2px; color: var(--pine); text-decoration: underline; font-size: 12px; margin-left: auto; }
+
+.rt-list, .rt-list ul { list-style: none; margin: 0; padding: 0; }
+.rt-section { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 10px 0 3px; color: var(--dim); font-size: 12px; font-weight: 600; }
+.rt-section:first-child { margin-top: 4px; }
+.rt-add { padding: 1px 8px; font-size: 12px; font-weight: 400; white-space: normal; text-align: right; }
+.rt-group { margin-bottom: 2px; }
+
+.rt-row, .rt-head { display: flex; align-items: center; gap: 2px; border-radius: 4px; min-height: 26px; }
+.rt-row:hover, .rt-head:hover { background: var(--hover); }
+.rt-row[data-on], .rt-head[data-on] { background: var(--highlight); }
+.rt-row[data-hidden] .rt-name, .rt-head[data-hidden] .rt-name, .rt-row[data-hidden] .rt-mass { opacity: .45; }
+.rt-row[data-miss] .rt-name { opacity: .55; }
+.rt-head { background: var(--subtle); font-weight: 600; }
+.rt-group > ul { margin: 1px 0 6px 10px; border-left: 1px solid var(--line); padding-left: 2px; }
+
+.rt-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; border: 0; background: none; padding: 3px 4px; text-align: left; font-weight: inherit; }
+.rt-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+.rt-label em { font-style: normal; color: var(--dim); }
+.rt-label mark { background: var(--mark); color: inherit; border-radius: 2px; }
+.rt-kind { color: var(--dim); font-size: 11px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0; min-width: 0; }
+.rt-caret { width: 12px; flex: none; color: var(--dim); }
+.rt-count { color: var(--dim); font-size: 11px; font-weight: 400; flex: none; margin-left: auto; }
+.rt-mass { flex: none; color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; min-width: 48px; white-space: nowrap; }
+.rt-head .rt-mass { color: var(--ink); font-weight: 600; }
+.rt-fold { flex: none; width: 18px; padding: 0; border: 0; background: none; color: var(--dim); text-align: center; }
+
+.rt-tools { display: flex; flex: none; }
+.rt-icon { flex: none; border: 0; background: none; padding: 2px 4px; color: var(--dim); line-height: 1; display: inline-flex; align-items: center; font-size: 12px; }
+.rt-icon:hover:not(:disabled) { color: var(--ink); background: var(--selected); }
+.rt-icon[aria-pressed=true] { color: var(--signal); background: none; font-weight: 400; }
+.rt-icon[data-off] { color: var(--signal); }
+.rt-all { font-size: 11px; }
+.rt-warn:hover:not(:disabled) { color: var(--bad); }
+/* 列上的按鈕平常淡一點，滑過或選到時才清楚 */
+.rt-row .rt-tools, .rt-head .rt-all { opacity: .35; }
+.rt-row:hover .rt-tools, .rt-row[data-on] .rt-tools, .rt-head:hover .rt-all, .rt-tools:focus-within, .rt-all:focus-visible { opacity: 1; }
+.rt-row .rt-icon[aria-pressed=true], .rt-row .rt-icon[data-off] { opacity: 1; }
+.rt-row:has(.rt-icon[data-off]) .rt-tools, .rt-row:has(.rt-icon[aria-pressed=true]) .rt-tools { opacity: 1; }
+
+.rt-rename { flex: 1; min-width: 0; padding: 2px 6px; font-weight: 600; }
+.rt-empty { margin: 4px 0 8px 14px; color: var(--dim); font-size: 12px; }
+.rt-help { margin: 12px 0 0; color: var(--dim); font-size: 11px; }
+.rt-help svg { vertical-align: -2px; }
